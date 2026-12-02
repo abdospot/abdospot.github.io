@@ -1287,6 +1287,7 @@ label{font-size:12px;letter-spacing:.05em;color:var(--muted)}
           <div class="field"><label>Academy</label><select id="na"></select></div>
           <div class="field" id="pkF"><label>Package size (sessions)</label><input id="np" type="number" min="1" value="8"></div>
           <div class="field" id="pdF"><label>Paid sessions so far</label><input id="npd" type="number" min="0" placeholder="same as package size"></div>
+          <div class="field full" id="mnF"><label>Month by month (optional)</label><div class="grid"><div class="field"><label>Month</label><input id="nmM" type="month"></div><div class="field"><label>Sessions in that month</label><input id="nmN" type="number" min="0" inputmode="numeric"></div></div><p class="sub" id="mnInfo" style="margin:6px 0 0"></p></div>
           <div class="field full"><label>Shares a package with (siblings, optional)</label><select id="nf"></select></div>
         </div>
         <div class="actions"><button class="btn primary" id="addS" type="button">＋ Add student</button><button class="btn soft hidden" id="esCancel" type="button">Cancel edit</button></div>
@@ -2070,22 +2071,34 @@ $('secs').addEventListener('change',e=>{const s=e.target.closest('[data-sec]'),e
 const cur=id=>S.students.find(s=>s.id===$(id).value);
 const root=st=>S.students.find(x=>x.id===st.acct)||st,famOf=st=>{const r=root(st);return S.students.filter(x=>root(x)===r)},nm=id=>S.students.find(x=>x.id===id)?.name||'';
 const ordered=st=>{const ids=famOf(st).map(x=>x.id);return S.sessions.filter(x=>ids.includes(x.sid)).sort((a,b)=>a.date.localeCompare(b.date)||a.t-b.t)};
-function annotate(st){const r=root(st),p=Math.max(1,r.pkg);let k=0;return ordered(st).map(x=>{k++;const c=Math.ceil(k/p);return{x,k,pos:k-(c-1)*p,tag:k<r.paid?'Paid':k===r.paid?'Payment time':'Unpaid'}})}
+function annotate(st){const r=root(st),p=Math.max(1,r.pkg),P=mPlan(r);let k=0;const km={};return ordered(st).map(x=>{const m=ymOf(x.date);if(P&&m>=r.m0){const M=P.months[m];km[m]=(km[m]||0)+1;const q=km[m];return{x,k:q,pos:q,pk:M.n,ym:m,tag:q<M.allow?'Paid':q===M.allow?'Payment time':'Unpaid'}}k++;const c=Math.ceil(k/p);return{x,k,pos:k-(c-1)*p,pk:r.pkg,ym:m,tag:k<r.paid?'Paid':k===r.paid?'Payment time':'Unpaid'}})}
 const attN=st=>ordered(st).length;
+const ymOf=d=>String(d).slice(0,7),todayYM=()=>iso(new Date()).slice(0,7),nextYM=m=>{let[y,mo]=m.split('-').map(Number);mo++;if(mo>12){mo=1;y++}return y+'-'+String(mo).padStart(2,'0')};
+function mPlan(r,upto){if(!r.m0)return null;const ss=ordered(r),leg=ss.filter(x=>ymOf(x.date)<r.m0).length,rest=ss.filter(x=>ymOf(x.date)>=r.m0);let end=todayYM();rest.forEach(x=>{if(ymOf(x.date)>end)end=ymOf(x.date)});if(upto&&upto>end)end=upto;if(end<r.m0)end=r.m0;let carry=0,m=r.m0;const months={};let guard=0;while(m<=end&&guard++<600){const set=r.mon&&r.mon[m]!==undefined,n=set?Math.max(0,+r.mon[m]||0):0,used=rest.filter(x=>ymOf(x.date)===m).length,allow=n+carry;months[m]={n,carry,allow,used,set};carry=0;m=nextYM(m)}return{leg,months}}
+function cS(r,ym){const P=mPlan(r,ym);if(!P)return{mode:0,pkg:r.pkg,paid:r.paid,n:attN(r),carry:0,ym:'',set:true};ym=ym||todayYM();if(ym<r.m0)return{mode:0,pkg:r.pkg,paid:r.paid,n:P.leg,carry:0,ym:ym,set:true};const M=P.months[ym];return{mode:1,pkg:M.n,paid:M.allow,n:M.used,carry:M.carry,ym:ym,set:M.set}}
+const rnN=s=>{const C=cS(root(s));return C.mode?C.pkg:s.pkg},lf=(st,ym)=>{const C=cS(root(st),ym);return C.paid-C.n};
+const MONN=['January','February','March','April','May','June','July','August','September','October','November','December'],ymL=m=>{const[y,mo]=String(m).split('-');return (MONN[(+mo)-1]||m)+' '+y};
+const cT=c=>c>0?' (+'+c+' carried over)':c<0?' ('+c+' from last month)':'';
+function stuLine(s){const C=cS(s);if(!C.mode)return `Package ${s.pkg} · Paid up to session ${s.paid} · Sessions ${attN(s)}${famOf(s).length>1?' (all siblings)':''}`;return `${ymL(C.ym)}: ${C.pkg} sessions${cT(C.carry)} · ${C.n} recorded · ${Math.max(0,C.paid-C.n)} left${C.set?'':' · ⚠ set this month\'s sessions'}${famOf(s).length>1?' · all siblings':''}`}
+function mnInfoTxt(s){if(!s||!s.m0)return 'Optional. Pick a month and how many sessions that month has. From that month on, each month counts on its own. Unfinished sessions move to the next month. Old sessions stay as they are.';const P=mPlan(s);return 'Months so far: '+Object.keys(P.months).map(m=>{const M=P.months[m];return ymL(m)+' = '+M.n+(M.carry?' ('+(M.carry>0?'+':'')+M.carry+' carry)':'')+(M.set?'':' (not set)')}).join(' · ')}
+function mnFill(s){const m=$('nmM'),n=$('nmN');if(!m)return;let ym=todayYM();if(s&&s.m0&&ym<s.m0)ym=s.m0;m.value=ym;if(s&&s.m0){const C=cS(s,ym);n.value=C.pkg}else n.value='';$('mnInfo').textContent=mnInfoTxt(s)}
+function mnCheck(sx){const mm=$('nmM').value,mn=$('nmN').value.trim();if(!mm&&mn==='')return '';if(!mm||mn==='')return 'Fill both the month and the number of sessions, or leave both empty.';if(sx&&sx.m0&&mm<sx.m0)return 'Pick '+ymL(sx.m0)+' or a later month.';return ''}
+function mnApply(s,isNew){const mm=$('nmM').value,mn=$('nmN').value.trim();if(!mm||mn==='')return;const n=Math.max(0,Math.round(+mn)||0);if(!s.m0){const leg=ordered(s).filter(x=>ymOf(x.date)<mm).length;s.m0=mm;s.mon={};s.c0=0;if(isNew){s.pkg=Math.max(1,n);s.paid=0}}s.mon=s.mon||{};s.mon[mm]=n}
 const tagC=t=>t==='Unpaid'?'u':t==='Payment time'?'pay':'';
 function fillSel(){const o=S.students.filter(s=>s.acad===S.cur).map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('')||'<option value="">— add a student first —</option>';['student','hStudent','rStudent'].forEach(id=>{const e=$(id),v=e.value;e.innerHTML=o;if(S.students.some(s=>s.id===v))e.value=v})}
-function renderSummary(){const st=cur('student');$('stW').classList.add('hidden');if(!st){$('sn').textContent='No student yet';['stP','stA','stL','stN'].forEach(i=>$(i).textContent='—');return}const r=root(st),n=attN(st),nx=n+1;$('sn').textContent=famOf(st).map(x=>x.name).join(' & ');$('stP').textContent=r.pkg;$('stA').textContent=n;$('stL').textContent=Math.max(0,r.paid-n);$('stN').textContent=`#${nx} · ${nx<r.paid?'Paid':nx===r.paid?'PAYMENT TIME':'Unpaid'}`;$('stN').style.cssText=nx===r.paid?'color:#c42424;font-weight:800':'';const left=r.paid-n,w=$('stW');if(left===1){w.textContent='⚠ The next lesson is the last paid one. Remind the parent to renew.';w.classList.remove('hidden')}else if(left<=0&&n>0){w.textContent='⚠ The package is finished. New lessons are marked Unpaid until you press Renew.';w.classList.remove('hidden')}}
+function renderSummary(){const st=cur('student');$('stW').classList.add('hidden');if(!st){$('sn').textContent='No student yet';['stP','stA','stL','stN'].forEach(i=>$(i).textContent='—');return}const r0=root(st),C0=cS(r0,ymOf(($('date')&&$('date').value)||todayYM())),r={pkg:C0.pkg,paid:C0.paid},n=C0.n,nx=n+1;$('sn').textContent=famOf(st).map(x=>x.name).join(' & ');$('stP').textContent=r.pkg;$('stA').textContent=n;$('stL').textContent=Math.max(0,r.paid-n);$('stN').textContent=`#${nx} · ${nx<r.paid?'Paid':nx===r.paid?'PAYMENT TIME':'Unpaid'}`;$('stN').style.cssText=nx===r.paid?'color:#c42424;font-weight:800':'';const left=r.paid-n,w=$('stW');if(!C0.set){w.textContent='⚠ '+ymL(C0.ym)+' has no session count yet. Set it in Students, Edit.';w.classList.remove('hidden');return}if(left===1){w.textContent='⚠ The next lesson is the last paid one. Remind the parent to renew.';w.classList.remove('hidden')}else if(left<=0&&n>0){w.textContent='⚠ The package is finished. New lessons are marked Unpaid until you press Renew.';w.classList.remove('hidden')}}
 let ES=null;
-const warnTag=s=>{const n=attN(s),l=s.paid-n;return l===1?'<span class="tg p" style="margin-top:5px;display:inline-block">Last paid lesson is next</span>':(l<=0&&n>0?'<span class="tg u" style="margin-top:5px;display:inline-block">Package finished</span>':'')};
-function renderStudents(){$('sl').innerHTML=S.students.filter(s=>s.acad===S.cur).map(s=>{const r=root(s),sib=r!==s;return `<div class="list-row"><div style="display:flex;gap:12px;align-items:center;min-width:0"><div class="av">${esc((s.name.trim()[0]||'?').toUpperCase())}</div><div style="min-width:0"><strong>${esc(s.name)}</strong><small>${sib?`Shares package with ${esc(r.name)}`:`Package ${s.pkg} · Paid up to session ${s.paid} · Sessions ${attN(s)}${famOf(s).length>1?' (all siblings)':''}`}</small>${sib?'':warnTag(s)}</div></div><div class="rowbtns"><button class="btn small" data-es="${s.id}">Edit</button>${sib?'':`<button class="btn small soft" data-rn="${s.id}">Renew +${s.pkg}</button>`}<button class="btn small" data-ds="${s.id}" style="color:#a65046">Delete</button></div></div>`}).join('')||'<p class="sub">No students in this academy yet.</p>'}
-function syncPk(){const own=!$('nf').value;$('pkF').classList.toggle('hidden',!own);$('pdF').classList.toggle('hidden',!own)}
+const warnTag=s=>{const C=cS(s),n=C.n,l=C.paid-n;return l===1?'<span class="tg p" style="margin-top:5px;display:inline-block">Last paid lesson is next</span>':(l<=0&&n>0?'<span class="tg u" style="margin-top:5px;display:inline-block">Package finished</span>':'')};
+function renderStudents(){$('sl').innerHTML=S.students.filter(s=>s.acad===S.cur).map(s=>{const r=root(s),sib=r!==s;return `<div class="list-row"><div style="display:flex;gap:12px;align-items:center;min-width:0"><div class="av">${esc((s.name.trim()[0]||'?').toUpperCase())}</div><div style="min-width:0"><strong>${esc(s.name)}</strong><small>${sib?`Shares package with ${esc(r.name)}`:stuLine(s)}</small>${sib?'':warnTag(s)}</div></div><div class="rowbtns"><button class="btn small" data-es="${s.id}">Edit</button>${sib?'':`<button class="btn small soft" data-rn="${s.id}">Renew +${rnN(s)}</button>`}<button class="btn small" data-ds="${s.id}" style="color:#a65046">Delete</button></div></div>`}).join('')||'<p class="sub">No students in this academy yet.</p>'}
+function syncPk(){const own=!$('nf').value,sx=ES&&S.students.find(x=>x.id===ES),mo=!!(sx&&sx.m0);$('pkF').classList.toggle('hidden',!own||mo);$('pdF').classList.toggle('hidden',!own||mo);$('mnF').classList.toggle('hidden',!own)}
 function fillNf(){const cv=$('nf').value,ac=$('na').value||S.cur,ex=ES&&S.students.find(x=>x.id===ES);$('nf').innerHTML='<option value="">— none (own package) —</option>'+S.students.filter(x=>root(x)===x&&x.acad===ac&&x!==ex).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');$('nf').value=S.students.some(x=>x.id===cv)?cv:'';syncPk()}
-function esReset(){ES=null;$('nn').value='';$('np').value='8';$('npd').value='';$('na').value=S.cur;$('nf').value='';fillNf();$('stT').textContent='Add a student';$('addS').textContent='＋ Add student';$('esCancel').classList.add('hidden')}
+function esReset(){ES=null;$('nn').value='';$('np').value='8';$('npd').value='';$('na').value=S.cur;$('nf').value='';fillNf();mnFill(null);$('stT').textContent='Add a student';$('addS').textContent='＋ Add student';$('esCancel').classList.add('hidden')}
 $('na').onchange=fillNf;$('nf').onchange=syncPk;$('esCancel').onclick=esReset;
-$('sl').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.es){const s=S.students.find(x=>x.id===b.dataset.es);ES=s.id;$('nn').value=s.name;$('na').value=s.acad;$('np').value=s.pkg;$('npd').value=s.paid;fillNf();$('nf').value=s.acct&&S.students.some(x=>x.id===s.acct)?s.acct:'';syncPk();$('stT').textContent='Edit student';$('addS').textContent='Save changes';$('esCancel').classList.remove('hidden');$('stMsg').textContent='';$('nn').scrollIntoView&&$('nn').scrollIntoView({block:'center'});return}if(b.dataset.rn){const s=S.students.find(x=>x.id===b.dataset.rn);s.paid+=s.pkg;save();refresh()}if(b.dataset.ds){const s=S.students.find(x=>x.id===b.dataset.ds);if(S.students.some(x=>x!==s&&x.acct===s.id))return dlg('Delete the sibling(s) first.');if(await dlg(`Move ${s.name} and all their sessions to the Trash? You can restore them later.`,true)){const ss=S.sessions.filter(x=>x.sid===s.id);toTrash('student',`${s.name} · ${ss.length} session${ss.length===1?'':'s'}`,{student:s,sessions:ss});S.students=S.students.filter(x=>x!==s);S.sessions=S.sessions.filter(x=>x.sid!==s.id);save();refresh();$('stMsg').textContent='Moved to Trash ✓';setTimeout(()=>{$('stMsg').textContent=''},3500)}}});
-$('addS').onclick=()=>{const n=$('nn').value.trim();if(!n)return dlg('Write the student name first.');const pkg=Math.max(1,Math.round(+$('np').value)||1),pr=$('npd').value.trim(),paid=pr===''?pkg:Math.max(0,Math.round(+pr)||0),ac=$('na').value,sh=$('nf').value,R=sh&&S.students.find(x=>x.id===sh);let s=ES&&S.students.find(x=>x.id===ES);
+$('sl').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.es){const s=S.students.find(x=>x.id===b.dataset.es);ES=s.id;$('nn').value=s.name;$('na').value=s.acad;$('np').value=s.pkg;$('npd').value=s.paid;fillNf();mnFill(s);syncPk();$('nf').value=s.acct&&S.students.some(x=>x.id===s.acct)?s.acct:'';syncPk();$('stT').textContent='Edit student';$('addS').textContent='Save changes';$('esCancel').classList.remove('hidden');$('stMsg').textContent='';$('nn').scrollIntoView&&$('nn').scrollIntoView({block:'center'});return}if(b.dataset.rn){const s=S.students.find(x=>x.id===b.dataset.rn),C=cS(s);if(C.mode){s.mon=s.mon||{};s.mon[C.ym]=C.pkg+C.pkg}else s.paid+=s.pkg;save();refresh()}if(b.dataset.ds){const s=S.students.find(x=>x.id===b.dataset.ds);if(S.students.some(x=>x!==s&&x.acct===s.id))return dlg('Delete the sibling(s) first.');if(await dlg(`Move ${s.name} and all their sessions to the Trash? You can restore them later.`,true)){const ss=S.sessions.filter(x=>x.sid===s.id);toTrash('student',`${s.name} · ${ss.length} session${ss.length===1?'':'s'}`,{student:s,sessions:ss});S.students=S.students.filter(x=>x!==s);S.sessions=S.sessions.filter(x=>x.sid!==s.id);save();refresh();$('stMsg').textContent='Moved to Trash ✓';setTimeout(()=>{$('stMsg').textContent=''},3500)}}});
+$('addS').onclick=()=>{const n=$('nn').value.trim();if(!n)return dlg('Write the student name first.');{const er=mnCheck(ES&&S.students.find(x=>x.id===ES));if(er)return dlg(er)}const pkg=Math.max(1,Math.round(+$('np').value)||1),pr=$('npd').value.trim(),paid=pr===''?pkg:Math.max(0,Math.round(+pr)||0),ac=$('na').value,sh=$('nf').value,R=sh&&S.students.find(x=>x.id===sh);let s=ES&&S.students.find(x=>x.id===ES);
 if(s){if(sh&&S.students.some(x=>x!==s&&x.acct===s.id))return dlg('Other students share this student\'s package. Move them first.');s.name=n;if(R){s.acct=R.id;s.acad=R.acad}else{s.acct='';if(s.acad!==ac)S.students.forEach(x=>{if(x.acct===s.id)x.acad=ac});s.acad=ac;s.pkg=pkg;s.paid=paid}}
-else S.students.push({id:'s'+Date.now()+Math.random().toString(36).slice(2,6),name:n,pkg,paid,acct:sh,acad:R?R.acad:ac});
+else{s={id:'s'+Date.now()+Math.random().toString(36).slice(2,6),name:n,pkg,paid,acct:sh,acad:R?R.acad:ac};S.students.push(s);if(!sh)mnApply(s,true)}
+if(ES&&!sh&&s)mnApply(s,false);
 const msg=s?'Changes saved ✓':'Student added ✓';esReset();save();refresh();$('stMsg').textContent=msg;setTimeout(()=>{$('stMsg').textContent=''},2500)};
 const qsum=x=>{const q=[x.rev,x.cor,x.hr,x.mem].some(a=>a&&a.length),sb=(x.subs||[]).map(t=>esc(t.n+(t.tp?': '+t.tp:''))).join(', ')+((x.subs||[]).length&&!showSubs(x)?' (not in report)':'')+((x.hsubs||[]).length?' · Homework: '+(x.hsubs||[]).map(t=>esc(t.n+(t.tp?': '+t.tp:''))).join(', ')+(showH(x)?'':' (not in report)'):'');return (q?`${lines(x.rev)} | ${lines(x.cor)}`:'')+(q&&sb?' · ':'')+(sb||(q?'':'—'))+(x.taj?' · Tajweed: '+esc(x.taj):'')};
 function renderHistory(){const st=cur('hStudent');if(!st){$('hl').innerHTML='<p class="sub">No students yet.</p>';return}const A=annotate(st).reverse();$('hl').innerHTML=A.map(a=>{const x=a.x;return `<div class="list-row"><div><strong>${x.date} (${wd(x.date)}) · ${famOf(st).length>1?esc(nm(x.sid))+' · ':''}Session ${a.k}${x.att?'':' (absent)'}</strong><small>${x.att?(x.les?`Lesson: ${esc(x.les)}`:qsum(x)):esc(x.absN||'')}</small>${x.pn?`<div class="pn-box"><b>Your private note</b>${esc(x.pn)}</div>`:''}</div><div class="rowbtns"><span class="tg ${tagC(a.tag)}">${a.tag}</span><button class="btn small" data-ed="${x.id}">Edit</button><button class="btn small" data-dx="${x.id}" style="color:#a65046">Delete</button></div></div>`}).join('')||'<p class="sub">No sessions yet.</p>'}
@@ -2108,11 +2121,11 @@ const subBlk=(arr,on)=>(on?(arr||[]):[]).map(t=>{const ty=(t.ty||[]).filter(z=>z
 const subH=x=>subBlk(x.subs,showSubs(x)).concat(x.taj?['<b>Tajweed</b>: '+esc(x.taj)]:[]).join('<br>'),subHW=x=>subBlk(x.hsubs,showH(x)).join('<br>');
 const qcell=(l1,a1,l2,a2)=>[ne(a1)&&`<b>${l1}:</b> ${lines(a1)}`,ne(a2)&&`<b>${l2}:</b> ${lines(a2)}`].filter(Boolean).join('<br>');
 const cellA=x=>[qcell('Revision',x.rev,'Correction',x.cor),subH(x)].filter(Boolean).join('<br>')||'—',cellB=x=>[qcell('Revision',x.hr,'Memorization',x.mem),subHW(x)].filter(Boolean).join('<br>')||'—';
-function renderReport(){const O=RO();const bm=document.querySelector('#paper .bism');if(bm)bm.classList.toggle('hidden',!O.bism);[['pSt','name'],['pPk','pkg'],['pPay','pay'],['pA','cnt'],['pL','left']].forEach(([i,k])=>{const e=$(i);if(e&&e.parentNode)e.parentNode.classList.toggle('hidden',!O[k])});const st=cur('rStudent'),ms=$('scope').value==='month';$('mW').classList.toggle('hidden',!ms);const ac=acOf(st?st.acad:S.cur);$('pLogo').classList.toggle('hidden',!ac.logo||!O.logo);if(ac.logo)$('pLogo').src=ac.logo;$('pAc').classList.toggle('hidden',!!ac.logo||!O.logo);$('pAc').textContent=ac.name;if(!st){$('pRows').innerHTML='';return}const r=root(st),sib=famOf(st).length>1;let A=annotate(st);const n=A.length;if(ms)A=A.filter(a=>a.x.date.slice(0,7)===$('rMonth').value);
+function renderReport(){const O=RO();const bm=document.querySelector('#paper .bism');if(bm)bm.classList.toggle('hidden',!O.bism);[['pSt','name'],['pPk','pkg'],['pPay','pay'],['pA','cnt'],['pL','left']].forEach(([i,k])=>{const e=$(i);if(e&&e.parentNode)e.parentNode.classList.toggle('hidden',!O[k])});const st=cur('rStudent'),ms=$('scope').value==='month';$('mW').classList.toggle('hidden',!ms);const ac=acOf(st?st.acad:S.cur);$('pLogo').classList.toggle('hidden',!ac.logo||!O.logo);if(ac.logo)$('pLogo').src=ac.logo;$('pAc').classList.toggle('hidden',!!ac.logo||!O.logo);$('pAc').textContent=ac.name;if(!st){$('pRows').innerHTML='';return}const r0=root(st),sib=famOf(st).length>1;let A=annotate(st);if(ms)A=A.filter(a=>a.x.date.slice(0,7)===$('rMonth').value);const C=cS(r0,ms?$('rMonth').value:(A.length?A[A.length-1].ym:todayYM())),r={pkg:C.pkg,paid:C.paid},n=C.n;
 const SD=O.date||O.wd||O.dur,SS=O.sess||O.pos||O.stat,NC=(O.les?1:0)+(O.hw?1:0),NT=(SD?1:0)+(SS?1:0)+NC;$('pHead').innerHTML='<tr>'+(SD?'<th style="width:14%">Date</th>':'')+(SS?'<th style="width:14%">Session</th>':'')+(O.les?'<th>'+(hasQ(A)?'Revision & Correction':'Lesson')+'</th>':'')+(O.hw?'<th>Homework</th>':'')+'</tr>';
 $('pSt').textContent=famOf(st).map(x=>x.name).join(' & ');$('pPk').textContent=r.pkg+' sessions';$('pPay').textContent=!n&&!r.paid?'Unpaid':n>r.paid?`Unpaid (${n-r.paid} session${n-r.paid>1?'s':''})`:n===r.paid&&n>0?'Payment time — package completed':'Paid';
 $('pA').textContent=A.length;$('pL').textContent=Math.max(0,r.paid-n);
-$('pRows').innerHTML=A.map(a=>{const x=a.x,pay=a.tag==='Payment time'&&O.stat,w=sib?esc(nm(x.sid))+'<br>':'',dp=[O.date?x.date:'',O.wd?'<b>'+wd(x.date)+'</b>':'',O.dur&&x.att&&x.dur?'<small>'+x.dur+' min</small>':''].filter(Boolean).join('<br>'),sp=[O.sess?String(a.k):'',(O.pos||O.stat)?'<small'+(pay?' style="color:#fff"':'')+'>'+[O.pos?a.pos+'/'+r.pkg:'',O.stat?(a.tag==='Payment time'?'PAYMENT TIME':a.tag):''].filter(Boolean).join(' · ')+'</small>':''].filter(Boolean).join('<br>'),dc=(SD?'<td>'+dp+'</td>':'')+(SS?'<td'+(pay?' style="background:#c42424;color:#fff;font-weight:700"':'')+'>'+w+sp+'</td>':(sib?'':''));if(!x.att)return `<tr>${dc}${NC?`<td colspan="${NC}"><b>Absent</b>${x.absN?' — '+esc(x.absN):''}</td>`:''}</tr>`;if(x.les)return `<tr>${dc}${NC?`<td colspan="${NC}"><b>Lesson about:</b> ${esc(x.les)}</td>`:''}</tr>`;return `<tr>${dc}${O.les?`<td>${cellA(x)}</td>`:''}${O.hw?`<td>${cellB(x)}</td>`:''}</tr>`}).join('')||`<tr><td colspan="${Math.max(1,NT)}">No sessions.</td></tr>`}
+$('pRows').innerHTML=A.map(a=>{const x=a.x,pay=a.tag==='Payment time'&&O.stat,w=sib?esc(nm(x.sid))+'<br>':'',dp=[O.date?x.date:'',O.wd?'<b>'+wd(x.date)+'</b>':'',O.dur&&x.att&&x.dur?'<small>'+x.dur+' min</small>':''].filter(Boolean).join('<br>'),sp=[O.sess?String(a.k):'',(O.pos||O.stat)?'<small'+(pay?' style="color:#fff"':'')+'>'+[O.pos?a.pos+'/'+a.pk:'',O.stat?(a.tag==='Payment time'?'PAYMENT TIME':a.tag):''].filter(Boolean).join(' · ')+'</small>':''].filter(Boolean).join('<br>'),dc=(SD?'<td>'+dp+'</td>':'')+(SS?'<td'+(pay?' style="background:#c42424;color:#fff;font-weight:700"':'')+'>'+w+sp+'</td>':(sib?'':''));if(!x.att)return `<tr>${dc}${NC?`<td colspan="${NC}"><b>Absent</b>${x.absN?' — '+esc(x.absN):''}</td>`:''}</tr>`;if(x.les)return `<tr>${dc}${NC?`<td colspan="${NC}"><b>Lesson about:</b> ${esc(x.les)}</td>`:''}</tr>`;return `<tr>${dc}${O.les?`<td>${cellA(x)}</td>`:''}${O.hw?`<td>${cellB(x)}</td>`:''}</tr>`}).join('')||`<tr><td colspan="${Math.max(1,NT)}">No sessions.</td></tr>`}
 $('scope').onchange=$('rMonth').onchange=$('rStudent').onchange=renderReport;
 const RO_KEYS=['bism','logo','name','pkg','pay','cnt','left','date','wd','dur','sess','pos','stat','les','hw'];
 function RO(){let o={};try{o=JSON.parse(localStorage.getItem('asaRepOpts')||'{}')||{}}catch(e){}const r={};RO_KEYS.forEach(k=>r[k]=o[k]!==false);return r}
@@ -2148,7 +2161,7 @@ const frame=()=>{d.setDrawColor(...PAL.copper);d.setLineWidth(0.8);d.rect(6,6,19
 frame();if(img&&O.bism)d.addImage(img,'PNG',64,11,82,10);if(ac.logo&&O.logo){const k=Math.min(70/ac.lw,33/ac.lh),w=ac.lw*k,h=ac.lh*k;d.addImage(ac.logo,'JPEG',105-w/2,24+(33-h)/2,w,h)}else if(O.logo){let f=24;const n2=clean(ac.name);while(twm(d,n2,true,f)>172&&f>10)f--;put(d,n2,105,43,f,true,PAL.teal,'center')}
 d.setDrawColor(...PAL.copper);d.setLineWidth(0.5);d.line(14,61,98,61);d.line(112,61,196,61);d.setFillColor(...PAL.copper);star(d,105,61,3.6,2.2);
 d.setFont('helvetica','bold');d.setFontSize(14);d.setTextColor(...PAL.teal);d.text('PROGRESS REPORT',105,70,{align:'center'});
-d.setFontSize(12);let my=79;[['Student:',names,O.name],['Package:',r.pkg+' sessions',O.pkg],['Payment:',clean(g('pPay')),O.pay]].filter(q=>q[2]).forEach(([l,v])=>{d.setFont('helvetica','bold');d.setTextColor(...PAL.teal);d.text(l,14,my);put(d,v,38,my,12,false,PAL.dark);my+=7.5});const cy=my-2.5,CB=[['SESSIONS',g('pA'),O.cnt],['PAID LEFT',g('pL'),O.left]].filter(q=>q[2]);
+d.setFontSize(12);let my=79;[['Student:',names,O.name],['Package:',clean(g('pPk')),O.pkg],['Payment:',clean(g('pPay')),O.pay]].filter(q=>q[2]).forEach(([l,v])=>{d.setFont('helvetica','bold');d.setTextColor(...PAL.teal);d.text(l,14,my);put(d,v,38,my,12,false,PAL.dark);my+=7.5});const cy=my-2.5,CB=[['SESSIONS',g('pA'),O.cnt],['PAID LEFT',g('pL'),O.left]].filter(q=>q[2]);
 CB.forEach(([l,v],i)=>{const x=i?108:14;d.setFillColor(...PAL.tint);d.setDrawColor(...PAL.copper);d.setLineWidth(0.4);d.roundedRect(x,cy,88,17,2,2,'FD');d.setTextColor(...PAL.teal);d.setFont('helvetica','bold');d.setFontSize(16);d.text(v,x+44,cy+8.5,{align:'center'});d.setFontSize(8.5);d.setTextColor(...PAL.gray);d.text(l,x+44,cy+14.5,{align:'center'})});const ty=CB.length?cy+23:cy+(my>79?3:0)+4;
 const tw=(t,b,sz)=>twm(d,t,b,sz||12),MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],multi=new Set(A.map(a=>a.x.date.slice(0,4))).size>1,fd=s=>{const[y,m,dd]=s.split('-');return dd+' '+MON[+m-1]+(multi?' '+y:'')};
 const wD=SD?Math.max(tw('Date',1),...(O.date?A.map(a=>tw(fd(a.x.date),0)):[0]),...(O.wd?A.map(a=>tw(wd(a.x.date),0)):[0]),O.dur?tw('000 min',0,10):0)+2*PX+0.8:0,wS=sib?Math.max(tw('Student',1),...fam.map(f=>tw(f.name,1)))+2*PX+0.8:0,wSe=SS?Math.max(tw('Session',1),O.stat?tw('PAYMENT',1,10.5):0,O.pos?tw('00/00 - Unpaid',0,10.5):0)+2*PX+1:0,rest=182-wD-wS-wSe,MA=29,MB=tw('Memorization:',1)+2*PX+1.2;let cA=0,cB=0;if(O.les&&O.hw){if(rest>=MA+MB){const ex=rest-MA-MB;cA=MA+ex/2;cB=MB+ex/2}else{cB=MB;cA=Math.max(rest-MB,10)}}else if(O.les)cA=rest;else if(O.hw)cB=rest;
@@ -2156,7 +2169,7 @@ const COLS=(SD?[wD]:[]).concat(sib?[wS]:[],SS?[wSe]:[],O.les?[cA]:[],O.hw?[cB]:[
 const mk=(paras,ci,span)=>{const w=COLS.slice(ci,ci+(span||1)).reduce((a,b)=>a+b,0);return{w,lines:paras.flatMap(p=>wrapPar(d,p,w-2*PX))}};
 const grp=(label,col,arr)=>(arr||[]).map(vr).filter(q=>q.length).map((q,i)=>(i?[]:[R(label+' ',{b:1,c:col})]).concat(q.map(z=>R(z.t,z.red?{b:1,c:PAL.red}:{}))));
 const dash=[[R('-')]],rows=A.map(a=>{const x=a.x,c=[];let ci=0;if(SD)c.push(mk([].concat(O.date?[[R(fd(x.date))]]:[],O.wd?[[R(wd(x.date),{c:PAL.teal})]]:[],O.dur&&x.att&&x.dur?[[R(x.dur+' min',{sz:10,c:PAL.gray})]]:[]),ci++));if(sib)c.push(mk([[R(nm(x.sid),{b:1})]],ci++));
-const tc=a.tag==='Unpaid'?PAL.red:a.tag==='Payment time'?PAL.copperD:PAL.green,W0=[255,255,255],pay=a.tag==='Payment time'&&O.stat;if(SS){const sc=pay?mk([].concat(O.sess?[[R(String(a.k),{b:1,c:W0})]]:[],O.pos?[[R(a.pos+'/'+r.pkg,{sz:10.5,c:W0})]]:[],[[R('PAYMENT TIME',{b:1,sz:10.5,c:W0})]]),ci++):mk([].concat(O.sess?[[R(String(a.k),{b:1,c:PAL.teal})]]:[],(O.pos||O.stat)?[[].concat(O.pos?[R(a.pos+'/'+r.pkg+(O.stat?' - ':''),{sz:10.5,c:PAL.gray})]:[],O.stat?[R(a.tag,{b:1,sz:10.5,c:tc})]:[])]:[]),ci++);if(pay)sc.fill=PAL.red;c.push(sc)}
+const tc=a.tag==='Unpaid'?PAL.red:a.tag==='Payment time'?PAL.copperD:PAL.green,W0=[255,255,255],pay=a.tag==='Payment time'&&O.stat;if(SS){const sc=pay?mk([].concat(O.sess?[[R(String(a.k),{b:1,c:W0})]]:[],O.pos?[[R(a.pos+'/'+a.pk,{sz:10.5,c:W0})]]:[],[[R('PAYMENT TIME',{b:1,sz:10.5,c:W0})]]),ci++):mk([].concat(O.sess?[[R(String(a.k),{b:1,c:PAL.teal})]]:[],(O.pos||O.stat)?[[].concat(O.pos?[R(a.pos+'/'+a.pk+(O.stat?' - ':''),{sz:10.5,c:PAL.gray})]:[],O.stat?[R(a.tag,{b:1,sz:10.5,c:tc})]:[])]:[]),ci++);if(pay)sc.fill=PAL.red;c.push(sc)}
 if(!x.att){if(NCc)c.push(mk([[R('Absent',{b:1,c:PAL.red}),R(x.absN?' - '+x.absN:'')]],ci,NCc))}else if(x.les){if(NCc)c.push(mk([[R('Lesson about: ',{b:1,c:PAL.teal}),R(x.les)]],ci,NCc))}else{
 const subP=(arr,on)=>on?[].concat(...(arr||[]).map(t=>{const ty=(t.ty||[]).filter(z=>z!=='Homework link');return[[R(t.n+(t.tp||ty.length?': ':''),{b:1,c:PAL.teal})].concat(t.tp?[R(t.tp)]:[],ty.length?[R('('+ty.join(', ')+')',{c:PAL.gray})]:[])].concat((t.lk||[]).map(l=>[R(lkTitle(l),{c:[0,92,175],u:l.u})]))})):[],
 a1=[].concat(grp('Revision:',PAL.teal,x.rev),grp('Correction:',PAL.teal2,x.cor),subP(x.subs,showSubs(x))),a2=[].concat(grp('Revision:',PAL.teal,x.hr),grp('Memorization:',PAL.copperD,x.mem),subP(x.hsubs,showH(x)));if(x.taj)a1.push([R('Tajweed: ',{b:1,c:PAL.teal}),R(x.taj)]);
@@ -2288,7 +2301,7 @@ cloudInit();setTimeout(()=>{if(LOADING){LOADING=false;tpRefresh()}},9000);
     var attn = [];
     studs.forEach(function (s) {
       if (root(s) !== s) return;
-      var n = attN(s), left = s.paid - n;
+      var C = cS(s), n = C.n, left = C.paid - n;
       if (n > 0 && left <= 1) attn.push({ s: s, left: left, n: n });
     });
 
@@ -2312,7 +2325,7 @@ cloudInit();setTimeout(()=>{if(LOADING){LOADING=false;tpRefresh()}},9000);
         return '<div class="attn-row"><div class="av">' + esc(initials(o.s.name)) + '</div>' +
           '<div class="meta" data-open="' + esc(o.s.id) + '"><strong>' + esc(fam.map(function (x) { return x.name; }).join(' & ')) + '</strong>' +
           '<small>' + (o.left <= 0 ? 'Package finished · ' + o.n + ' sessions recorded' : 'One paid session left') + '</small></div>' +
-          '<button class="btn small soft" data-renew="' + esc(o.s.id) + '" type="button">Renew +' + o.s.pkg + '</button>' + (o.left <= 0 ? '<button class="btn small" data-tgshare="' + esc(o.s.id) + '" type="button">↗ Share</button>' : '') + '</div>';
+          '<button class="btn small soft" data-renew="' + esc(o.s.id) + '" type="button">Renew +' + rnN(o.s) + '</button>' + (o.left <= 0 ? '<button class="btn small" data-tgshare="' + esc(o.s.id) + '" type="button">↗ Share</button>' : '') + '</div>';
       }).join('') : '<div class="empty">Every package is up to date.</div>';
     }
 
@@ -2373,7 +2386,7 @@ cloudInit();setTimeout(()=>{if(LOADING){LOADING=false;tpRefresh()}},9000);
     var x = a.x;
     return '<div class="srow"><div class="srow-main">' +
       '<strong>Session ' + a.k + ' · ' + niceDate(x.date) + ' <span style="font-weight:500">(' + wd(x.date) + ')</span></strong>' +
-      '<small>' + (o.sib ? esc(nm(x.sid)) + ' · ' : '') + (x.att ? 'attended' : 'absent') + (x.dur ? ' · ' + x.dur + ' min' : '') + ' · ' + a.pos + '/' + (o.pkg || '') + '</small>' +
+      '<small>' + (o.sib ? esc(nm(x.sid)) + ' · ' : '') + (x.att ? 'attended' : 'absent') + (x.dur ? ' · ' + x.dur + ' min' : '') + ' · ' + a.pos + '/' + (a.pk || o.pkg || '') + '</small>' +
       sumChips(x) + (x.pn ? '<div class="pn-box"><b>Your private note</b>' + esc(x.pn) + '</div>' : '') + '</div>' +
       '<div class="srow-side"><span class="tg ' + tagC(a.tag) + '">' + a.tag + '</span>' +
       '<div class="rowbtns"><button class="btn small" data-ed="' + esc(x.id) + '" type="button">Edit</button>' +
@@ -2394,10 +2407,10 @@ cloudInit();setTimeout(()=>{if(LOADING){LOADING=false;tpRefresh()}},9000);
       return;
     }
     DETAIL = st.id;
-    var r = root(st), fam = famOf(st), n = attN(st), left = Math.max(0, r.paid - n);
+    var r0 = root(st), fam = famOf(st), C = cS(r0), r = { pkg: C.pkg, paid: C.paid }, n = C.n, left = Math.max(0, r.paid - n);
     if (av) av.textContent = initials(st.name);
     if (nmEl) nmEl.textContent = fam.map(function (x) { return x.name; }).join(' & ');
-    if (mt) mt.textContent = r.pkg + '-session package · ' + n + ' recorded · ' + left + ' paid left' + (fam.length > 1 ? ' · siblings share this package' : '');
+    if (mt) mt.textContent = (C.mode ? ymL(C.ym) + ': ' : '') + r.pkg + (C.carry ? ' (' + (C.carry > 0 ? '+' : '') + C.carry + ' carry)' : '') + '-session package · ' + n + ' recorded · ' + left + ' paid left' + (fam.length > 1 ? ' · siblings share this package' : '');
     var A = annotate(st).reverse();
     if (ds) {
       ds.innerHTML = [
@@ -2410,7 +2423,7 @@ cloudInit();setTimeout(()=>{if(LOADING){LOADING=false;tpRefresh()}},9000);
       }).join('');
     }
     if (dw) {
-      dw.innerHTML = (left <= 0 && n > 0)
+      dw.innerHTML = !C.set ? '<div class="notice warnbox">No session count set for this month yet. Edit the student and set it.</div>' : (left <= 0 && n > 0)
         ? '<div class="notice warnbox">The package is finished. New lessons are marked Unpaid until you press Renew package.</div>'
         : (left === 1 ? '<div class="notice warnbox">The next lesson is the last paid one. Time to remind the parent.</div>' : '');
     }
@@ -2438,8 +2451,8 @@ cloudInit();setTimeout(()=>{if(LOADING){LOADING=false;tpRefresh()}},9000);
     var list = all.filter(function (s) { return !q || String(s.name).toLowerCase().indexOf(q) >= 0; });
     if (f === 'due') {
       list = list.filter(function (s) {
-        var n = attN(s);
-        return root(s) === s && n > 0 && s.paid - n <= 1;
+        var C = cS(s), n = C.n;
+        return root(s) === s && n > 0 && C.paid - n <= 1;
       });
     } else if (f === 'shared') {
       list = list.filter(function (s) { return famOf(s).length > 1; });
@@ -2447,21 +2460,21 @@ cloudInit();setTimeout(()=>{if(LOADING){LOADING=false;tpRefresh()}},9000);
     list.sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); });
 
     box.innerHTML = list.map(function (s) {
-      var r = root(s), sib = r !== s, n = attN(s), left = r.paid - n;
+      var r0 = root(s), sib = r0 !== s, C = cS(r0), r = { name: r0.name, pkg: C.pkg, paid: C.paid }, n = C.n, left = r.paid - n;
       var pct = r.paid ? Math.max(0, Math.min(100, Math.round(n / r.paid * 100))) : 0;
       var badge = sib ? '<span class="tg">Shared</span>'
         : (n > 0 && left <= 0) ? '<span class="tg u">Unpaid</span>'
           : (left === 1 ? '<span class="tg p">Last paid</span>' : '');
       var line = sib
         ? 'Shares a package with ' + esc(r.name)
-        : n + ' of ' + r.pkg + ' sessions · ' + Math.max(0, left) + ' left';
+        : (C.mode ? ymL(C.ym) + ': ' : '') + n + ' of ' + r.pkg + (C.carry ? ' (' + (C.carry > 0 ? '+' : '') + C.carry + ' carry)' : '') + ' sessions · ' + Math.max(0, left) + ' left';
       return '<div class="stu-row"><div class="av">' + esc(initials(s.name)) + '</div>' +
         '<div class="stu-main" data-open="' + esc(s.id) + '"><strong>' + esc(s.name) + '</strong>' +
         '<small>' + line + (famOf(s).length > 1 && !sib ? ' · with siblings' : '') + '</small>' +
         (sib ? '' : '<div class="progress"><i style="width:' + pct + '%"></i></div>') + '</div>' +
         '<div class="stu-side">' + badge +
         '<button class="btn small" data-es="' + esc(s.id) + '" type="button">Edit</button>' +
-        (sib ? '' : '<button class="btn small soft" data-rn="' + esc(s.id) + '" type="button">Renew +' + s.pkg + '</button>') +
+        (sib ? '' : '<button class="btn small soft" data-rn="' + esc(s.id) + '" type="button">Renew +' + rnN(s) + '</button>') +
         '<button class="btn small ghost" data-ds="' + esc(s.id) + '" type="button">Delete</button>' +
         '</div></div>';
     }).join('') || '<div class="empty">' + (q ? 'No student matches “' + esc(q) + '”.' : 'No students in this academy yet. Add the first one below.') + '</div>';
@@ -3161,8 +3174,8 @@ function showFin(st){var txt='تم انتهاء رصيد '+famOf(st).map(functio
  var o=modal('<h3>Package finished</h3><p class="sub" style="margin:6px 0 0">Send this message to the academy:</p><div class="share-box" id="finTx"></div><div class="actions sch-act"><button class="btn soft" data-x type="button">Close</button><span style="flex:1"></span><button class="btn primary" data-go type="button">↗ Share</button></div>');
  o.querySelector('#finTx').textContent=txt;o.querySelector('[data-x]').onclick=function(){o.remove()};o.querySelector('[data-go]').onclick=function(){shareText(txt)}}
 document.addEventListener('click',function(e){var b=e.target.closest('[data-tgshare]');if(!b)return;var st=S.students.find(function(x){return x.id===b.dataset.tgshare});if(st)showFin(st)});
-var _sub=sf.onsubmit;sf.onsubmit=function(ev){var st=cur('student'),isNew=!F.id,left=null,r=null;if(st&&isNew){r=root(st);left=r.paid-attN(st)}
- var res=_sub.call(this,ev);try{if(st&&isNew&&left>0&&attN(st)>0&&r.paid-attN(st)<=0)setTimeout(function(){showFin(st)},400)}catch(e){}return res};
+var _sub=sf.onsubmit;sf.onsubmit=function(ev){var st=cur('student'),isNew=!F.id,left=null,r=null,YM=ymOf($('date').value||todayYM());if(st&&isNew){r=root(st);left=lf(st,YM)}
+ var res=_sub.call(this,ev);try{if(st&&isNew&&left>0&&cS(root(st),YM).n>0&&lf(st,YM)<=0)setTimeout(function(){showFin(st)},400)}catch(e){}return res};
 window.sharePdf=async function(blob,fn,title,fa){var f=new File([blob],fn,{type:'application/pdf'});
  var can=navigator.canShare&&navigator.canShare({files:[f]});
  if(!can){dl(blob,fn);return dlg('This browser cannot share files, so the PDF was downloaded ("'+fn+'"). Open it from Downloads and share it from your files app.')}
