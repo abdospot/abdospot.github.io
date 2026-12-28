@@ -4963,8 +4963,7 @@ body:has(#tp:not(.hidden)){padding-bottom:0!important}
 /* 7. record screen: the save bar must not sit under the bottom bar or its round button */
 .sticky-save{bottom:86px!important;z-index:590!important}
 
-body:has(#sf[data-s="3"]) .sticky-save{display:block!important}
-body:has(#sf[data-s="3"]) #pS{padding-bottom:176px!important}
+#pS .savebar{margin-bottom:calc(92px + env(safe-area-inset-bottom,0px))!important}
 
 #pD{padding-bottom:104px!important}
 #pD .record-grid{padding-bottom:24px!important}
