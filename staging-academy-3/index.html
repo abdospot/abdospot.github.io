@@ -2672,9 +2672,9 @@ const iso=d=>{const x=new Date(d);return `${x.getFullYear()}-${String(x.getMonth
 const blank=()=>({mode:'full',surah:'',ayah:'',from:'',to:'',start:'',end:''}),newF=()=>({id:null,t:null,att:true,taj:'',subs:[],shs:false,hsubs:[],hshs:false,sec:{rev:[blank()],cor:[blank()],hr:[blank()],mem:[blank()],rd:[blank()]}});
 const KEY2='asa_manager_v2',LASTK='asa_last',REMK='asa_rem',DEFAC=()=>({id:'a1',name:'Arabic Shadows Academy',color:'#235266',accent:'#d67b4c',logo:LOGO,lw:232,lh:148});
 let G={teachers:[],academies:[],ts:0},LD={},TID=null,LOADING=false,F=newF();
-const mkS=d=>{const o={students:d.students||[],sessions:d.sessions||[],subjects:d.subjects||[],types:d.types||[],trash:d.trash||[],cur:d.cur||'',ts:d.ts||0};Object.defineProperty(o,'academies',{get:()=>G.academies,set:v=>{G.academies=v},enumerable:false});return o};
+const mkS=d=>{const o={students:d.students||[],sessions:d.sessions||[],subjects:d.subjects||[],types:d.types||[],trash:d.trash||[],cur:d.cur||'',ts:d.ts||0,temp:d.temp||[]};Object.defineProperty(o,'academies',{get:()=>G.academies,set:v=>{G.academies=v},enumerable:false});return o};
 let S=mkS({});
-const tdata=()=>({students:S.students,sessions:S.sessions,subjects:S.subjects,types:S.types,trash:S.trash,cur:S.cur,ts:S.ts||0});
+const tdata=()=>({students:S.students,sessions:S.sessions,subjects:S.subjects,types:S.types,trash:S.trash,cur:S.cur,ts:S.ts||0,temp:S.temp||[]});
 const tName=id=>(G.teachers.find(t=>t.id===id)||{}).name||'';
 function persistLocal(){if(TID)LD[TID]=tdata();try{localStorage.setItem(KEY2,JSON.stringify({G:{teachers:G.teachers,academies:G.academies,ts:G.ts},T:LD}))}catch(e){}}
 function normG(){if(!Array.isArray(G.academies)||!G.academies.length)G.academies=[DEFAC()];if(!Array.isArray(G.teachers))G.teachers=[];G.academies.forEach(function(a){if(a&&(typeof a.logo!=='string'||!a.logo.length)){a.logo=LOGO;a.lw=232;a.lh=148}})}
@@ -2692,7 +2692,7 @@ const byMonth=()=>{const m={};S.sessions.forEach(x=>{const k=(x.date||'0000-00')
 async function push(){if(!DB)return;if(busy){again=true;return}busy=true;try{do{again=false;$('sync').textContent='Saving…';
 if(TID){const sy=syOf(TID),ms=byMonth(),T=tD(TID);for(const k of Object.keys(ms)){const j=JSON.stringify(ms[k]);if(sy.m[k]!==j){await T.collection('months').doc(k).set({list:JSON.parse(j)});sy.m[k]=j}}for(const k of Object.keys(sy.m)){if(!ms[k]){await T.collection('months').doc(k).delete();delete sy.m[k]}}
 const tr={};S.trash.forEach(t=>{tr[t.id]=JSON.stringify(t)});for(const k of Object.keys(tr)){if(sy.t[k]!==tr[k]){await T.collection('trash').doc(k).set({item:JSON.parse(tr[k])});sy.t[k]=tr[k]}}for(const k of Object.keys(sy.t)){if(!tr[k]){await T.collection('trash').doc(k).delete();delete sy.t[k]}}
-if(sy.ts!==S.ts){await T.set(JSON.parse(JSON.stringify({students:S.students,subjects:S.subjects,types:S.types,cur:S.cur,ts:S.ts||0})));sy.ts=S.ts}}
+if(sy.ts!==S.ts){await T.set(JSON.parse(JSON.stringify({students:S.students,subjects:S.subjects,types:S.types,cur:S.cur,ts:S.ts||0,temp:S.temp||[]})));sy.ts=S.ts}}
 const gj=gJ();if(gj!==SYG){await DB.set(JSON.parse(JSON.stringify({teachers:G.teachers,academies:G.academies,ts:G.ts||0})));SYG=gj}
 }while(again);$('sync').textContent='☁ Saved'}catch(e){$('sync').textContent='⚠ Not synced';toast('Saved on this device, but cloud sync failed: '+((e&&(e.code||e.message))||e))}busy=false}
 function save(g){S.ts=Date.now();if(g)G.ts=Date.now();persistLocal();push()}
@@ -5068,7 +5068,7 @@ html[data-v2="night"] .tmp-rec{background:#356CB4!important;color:#fff!important
   function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
   function list(){ if(!Array.isArray(S.temp)) S.temp=[]; return S.temp }
   function students(){ return (S.students||[]).filter(function(s){return !s.acad || s.acad===S.cur}) }
-  function saveAll(){ try{ persistLocal() }catch(e){} try{ if(typeof push==='function') push() }catch(e){} try{ renderSch() }catch(e){} }
+  function saveAll(){ try{ S.ts=Date.now() }catch(e){} try{ persistLocal() }catch(e){} try{ if(typeof push==='function') push() }catch(e){} try{ renderSch() }catch(e){} }
   var EDIT=null;
   function open(rec){
     EDIT=rec||null;
