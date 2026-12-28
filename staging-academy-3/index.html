@@ -4988,10 +4988,14 @@ html[data-v2="night"] .btn.primary *,html[data-v2="night"] .home-cta *{color:#ff
 <style id="fix11css">
 .tmp-chip{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;font-size:9.5px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;background:rgba(var(--a),.16);color:rgb(var(--a-dark));vertical-align:middle}
 html[data-v2="night"] .tmp-chip{background:rgba(var(--a),.22);color:#F6D3B8}
-.tmp-row{display:flex;align-items:center;gap:8px}
-.tmp-row .sch-row{flex:1}
-.tmp-rec{border:0;background:rgb(var(--p));color:#fff;font:inherit;font-size:12px;font-weight:800;padding:6px 10px;border-radius:9px;cursor:pointer}
-.tmp-del{border:0;background:transparent;color:#a65046;font:inherit;font-size:12px;font-weight:700;padding:6px 4px;cursor:pointer}
+.tmp-row{display:block}
+.tmp-row .sch-row{width:100%}
+.tmp-row .sch-who b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tmp-row .tmp-chip{display:inline-block;width:auto!important;align-self:flex-start;margin:5px 0 0;white-space:nowrap}
+.tmp-row .sch-who small{display:block;margin-top:3px;white-space:nowrap}
+.tmp-actions{display:flex;gap:8px;justify-content:flex-end;align-items:center;padding:2px 2px 4px}
+.tmp-rec{border:0;background:rgb(var(--p));color:#fff;font:inherit;font-size:12px;font-weight:800;padding:7px 14px;border-radius:9px;cursor:pointer;white-space:nowrap}
+.tmp-del{border:0;background:transparent;color:#a65046;font:inherit;font-size:12px;font-weight:700;padding:7px 6px;cursor:pointer;white-space:nowrap}
 #tmpM{position:fixed;inset:0;z-index:700;background:rgba(10,14,18,.5);display:none;align-items:flex-end;justify-content:center;padding:0}
 #tmpM.on{display:flex}
 #tmpM .tmp-card{width:100%;max-width:520px;background:var(--surface);border-radius:18px 18px 0 0;padding:16px 16px calc(18px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line);max-height:88vh;overflow:auto}
@@ -5090,11 +5094,12 @@ html[data-v2="night"] .tmp-chip{background:rgba(var(--a),.22);color:#F6D3B8}
   function rowHtml(rec){
     var s=(S.students||[]).filter(function(x){return x.id===rec.sid})[0]||{name:'Student'};
     var t=rec.t||'00:00', p=t.split(':'), h=+p[0], m=p[1], h12=(h%12||12)+':'+m+(h<12?' AM':' PM');
-    return '<div class="tmp-row" data-tmp="'+esc(rec.id)+'"><button type="button" class="sch-row" data-tmp-open="'+esc(rec.id)+'">'+
+    return '<div class="tmp-row" data-tmp="'+esc(rec.id)+'">'+
+      '<button type="button" class="sch-row" data-tmp-open="'+esc(rec.id)+'">'+
       '<span class="sch-time"><b>'+h12+'</b><small>Reminder '+(rec.rem?rec.rem+' min before':'off')+'</small></span>'+
       '<span class="sch-who"><b>'+esc(s.name)+'</b><span class="tmp-chip">Temporary</span><small>One lesson only</small></span></button>'+
-      '<button type="button" class="tmp-rec" data-tmp-rec="'+esc(rec.id)+'">Record</button>'+
-      '<button type="button" class="tmp-del" data-tmp-del="'+esc(rec.id)+'">Delete</button></div>';
+      '<div class="tmp-actions"><button type="button" class="tmp-rec" data-tmp-rec="'+esc(rec.id)+'">Record</button>'+
+      '<button type="button" class="tmp-del" data-tmp-del="'+esc(rec.id)+'">Delete</button></div></div>';
   }
   function paint(){
     var L=list(); if(!L.length) return;
