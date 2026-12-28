@@ -4990,6 +4990,7 @@ html[data-v2="night"] .btn.primary *,html[data-v2="night"] .home-cta *{color:#ff
 html[data-v2="night"] .tmp-chip{background:rgba(var(--a),.22);color:#F6D3B8}
 .tmp-row{display:flex;align-items:center;gap:8px}
 .tmp-row .sch-row{flex:1}
+.tmp-rec{border:0;background:rgb(var(--p));color:#fff;font:inherit;font-size:12px;font-weight:800;padding:6px 10px;border-radius:9px;cursor:pointer}
 .tmp-del{border:0;background:transparent;color:#a65046;font:inherit;font-size:12px;font-weight:700;padding:6px 4px;cursor:pointer}
 #tmpM{position:fixed;inset:0;z-index:700;background:rgba(10,14,18,.5);display:none;align-items:flex-end;justify-content:center;padding:0}
 #tmpM.on{display:flex}
@@ -5052,7 +5053,7 @@ html[data-v2="night"] .tmp-chip{background:rgba(var(--a),.22);color:#F6D3B8}
     <option value="0">Off</option><option value="1">1 minute before</option><option value="2">2 minutes before</option>
     <option value="5">5 minutes before</option><option value="10">10 minutes before</option><option value="15">15 minutes before</option>
   </select></div>
-  <p class="hint">This adds one dated slot only. It does not change the student's weekly schedule, package or session numbers. The reminder rings from your calendar app after you add the lessons to it.</p>
+  <p class="hint">This adds one dated slot only. It does not change the student's weekly schedule, package or session numbers. Rings inside the app while it is open, and from your calendar app when it is closed (after you add the lessons to it).</p>
   <div class="row"><button class="btn soft" type="button" id="tmpCancel">Cancel</button><button class="btn primary" type="button" id="tmpSave">Save lesson</button></div>
 </div></div>
 
@@ -5092,6 +5093,7 @@ html[data-v2="night"] .tmp-chip{background:rgba(var(--a),.22);color:#F6D3B8}
     return '<div class="tmp-row" data-tmp="'+esc(rec.id)+'"><button type="button" class="sch-row" data-tmp-open="'+esc(rec.id)+'">'+
       '<span class="sch-time"><b>'+h12+'</b><small>Reminder '+(rec.rem?rec.rem+' min before':'off')+'</small></span>'+
       '<span class="sch-who"><b>'+esc(s.name)+'</b><span class="tmp-chip">Temporary</span><small>One lesson only</small></span></button>'+
+      '<button type="button" class="tmp-rec" data-tmp-rec="'+esc(rec.id)+'">Record</button>'+
       '<button type="button" class="tmp-del" data-tmp-del="'+esc(rec.id)+'">Delete</button></div>';
   }
   function paint(){
@@ -5118,7 +5120,85 @@ html[data-v2="night"] .tmp-chip{background:rgba(var(--a),.22);color:#F6D3B8}
     var old=window.renderSch;
     if(typeof old==='function'&&!old.__tmp){ var w=function(){ var r=old.apply(this,arguments); try{paint()}catch(e){} return r }; w.__tmp=1; window.renderSch=w }
   }
+  function openRecord(id){
+    var rec=list().filter(function(r){return r.id===id})[0]; if(!rec) return;
+    var sel=document.getElementById('student'), dt=document.getElementById('date');
+    if(sel){ sel.value=rec.sid; try{sel.dispatchEvent(new Event('change',{bubbles:true}))}catch(e){} }
+    if(dt) dt.value=rec.date;
+    try{ if(typeof tab==='function') tab('pS') }catch(e){}
+  }
+  function ymd2(d){ return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2) }
+  function p2b(n){ return (n<10?'0':'')+n }
+  function icsDate(dateStr,timeStr){
+    var dp=dateStr.split('-'), tp=(timeStr||'00:00').split(':');
+    return dp[0]+dp[1]+dp[2]+'T'+p2b(+tp[0])+p2b(+tp[1])+'00';
+  }
+  function tempIcs(){
+    var L=list(); if(!L.length) return [];
+    var out=[];
+    L.forEach(function(r){
+      var s=(S.students||[]).filter(function(x){return x.id===r.sid})[0]||{name:'Student'};
+      var st=icsDate(r.date,r.t), en=icsDate(r.date,r.t).replace(/T(\d\d)(\d\d)/,function(m,h,mi){
+        var d=new Date(2000,0,1,+h,+mi+45,0); return 'T'+p2b(d.getHours())+p2b(d.getMinutes()); });
+      out.push('BEGIN:VEVENT','UID:'+r.id+'@abdospot.github.io','DTSTAMP:'+st,'DTSTART:'+st,'DTEND:'+en,
+        'SUMMARY:'+String(s.name+' - temporary lesson').replace(/[,;]/g,' '),'DESCRIPTION:Temporary lesson');
+      if(r.rem>0){ out.push('BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+String(s.name+' - lesson in '+r.rem+' minutes').replace(/[,;]/g,' '),'TRIGGER:-PT'+r.rem+'M','END:VALARM'); }
+      out.push('END:VEVENT');
+    });
+    return out;
+  }
+  function hookIcs(){
+    var b=document.getElementById('schIcs'); if(!b||b.__tmpHook) return; b.__tmpHook=1;
+    var orig=b.onclick;
+    b.onclick=function(){
+      try{
+        if(!list().length){ return orig?orig.apply(this,arguments):null }
+        var L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Arabic Shadows Academy//Schedule//EN','CALSCALE:GREGORIAN'];
+        (S.students||[]).forEach(function(st){
+          (st.sched||[]).forEach(function(e){
+            if(!e.d||!e.t) return;
+            var now=new Date(), d=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+            while(d.getDay()!==e.d) d=new Date(d.getTime()+86400000);
+            var ds=ymd2(d), stt=icsDate(ds,e.t);
+            L.push('BEGIN:VEVENT','UID:'+e.id+'@abdospot.github.io','DTSTAMP:'+stt,'DTSTART:'+stt,
+              'SUMMARY:'+String(st.name+(e.st?' - student time':'')).replace(/[,;]/g,' '),'DESCRIPTION:Lesson');
+            L.push('BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:Lesson in 5 minutes','TRIGGER:-PT5M','END:VALARM','END:VEVENT');
+          });
+        });
+        L=L.concat(tempIcs());
+        L.push('END:VCALENDAR');
+        var blob=new Blob([L.join('\r\n')],{type:'text/calendar;charset=utf-8'});
+        var a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='lessons.ics';
+        document.body.appendChild(a); a.click();
+        setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},1500);
+      }catch(err){ if(orig) orig.apply(this,arguments) }
+    };
+  }
+  function tempTick(){
+    try{
+      if(localStorage.getItem('asa_rem_on')!=='1') return;
+      if(!('Notification' in window)||Notification.permission!=='granted') return;
+      var fired={}; try{ fired=JSON.parse(localStorage.getItem('asa_tmp_fired')||'{}') }catch(e){}
+      var now=new Date(), L=list(), changed=false;
+      L.forEach(function(r){
+        var when=new Date(icsDate(r.date,r.t).replace(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})/, '$1-$2-$3T$4:$5:00'));
+        if(isNaN(when)) return;
+        var rem=(r.rem||0)*60000; if(!rem) return;
+        var diff=when.getTime()-rem-now.getTime();
+        if(diff<=0 && diff>-60000 && !fired[r.id]){
+          fired[r.id]=1; changed=true;
+          var s=(S.students||[]).filter(function(x){return x.id===r.sid})[0]||{name:'Student'};
+          var title=s.name+' - temporary lesson';
+          try{ if(navigator.serviceWorker&&navigator.serviceWorker.getRegistration){ navigator.serviceWorker.getRegistration().then(function(reg){ if(reg) reg.showNotification(title,{body:'Starts in '+r.rem+' minutes',tag:'asa-tmp-'+r.id}); else new Notification(title,{body:'Starts in '+r.rem+' minutes'}) }) } else new Notification(title,{body:'Starts in '+r.rem+' minutes'}) }catch(e){}
+        }
+      });
+      if(changed){ try{ localStorage.setItem('asa_tmp_fired',JSON.stringify(fired)) }catch(e){} }
+    }catch(e){}
+  }
+  try{ hookIcs() }catch(e){}
+  try{ setInterval(tempTick, 20000) }catch(e){}
   document.addEventListener('click',function(e){
+    var rb=e.target.closest('[data-tmp-rec]'); if(rb){ openRecord(rb.getAttribute('data-tmp-rec')); return }
     var o=e.target.closest('[data-tmp-open]'); if(o){ var id=o.getAttribute('data-tmp-open'); var rec=list().filter(function(r){return r.id===id})[0]; if(rec) open(rec); return }
     var d=e.target.closest('[data-tmp-del]'); if(d){ var rid=d.getAttribute('data-tmp-del'); remove(rid); return }
   });
