@@ -5201,6 +5201,18 @@ html[data-v2="night"] .tmp-rec{background:#356CB4!important;color:#fff!important
       if(changed){ try{ localStorage.setItem('asa_tmp_fired',JSON.stringify(fired)) }catch(e){} }
     }catch(e){}
   }
+  function tempAlarms(){
+    try{
+      var b=window.AcademyDevice;
+      if(!b||typeof b.tempAlarms!=='function') return;
+      var arr=list().filter(function(r){return r.rem>0}).map(function(r){
+        var s=(S.students||[]).filter(function(x){return x.id===r.sid})[0]||{name:'Student'};
+        return {id:'tmp:'+r.id,name:s.name,date:r.date,t:r.t,lead:Number(r.rem)||0};
+      });
+      b.tempAlarms(JSON.stringify(arr));
+    }catch(e){}
+  }
+  try{ tempAlarms(); setInterval(tempAlarms, 2000) }catch(e){}
   try{ hookIcs() }catch(e){}
   try{ setInterval(tempTick, 20000) }catch(e){}
   document.addEventListener('click',function(e){
