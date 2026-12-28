@@ -2722,7 +2722,7 @@ let S=mkS({});
 const tdata=()=>({students:S.students,sessions:S.sessions,subjects:S.subjects,types:S.types,trash:S.trash,cur:S.cur,ts:S.ts||0});
 const tName=id=>(G.teachers.find(t=>t.id===id)||{}).name||'';
 function persistLocal(){if(TID)LD[TID]=tdata();try{localStorage.setItem(KEY2,JSON.stringify({G:{teachers:G.teachers,academies:G.academies,ts:G.ts},T:LD}))}catch(e){}}
-function normG(){if(!Array.isArray(G.academies)||!G.academies.length)G.academies=[DEFAC()];if(!Array.isArray(G.teachers))G.teachers=[]}
+function normG(){if(!Array.isArray(G.academies)||!G.academies.length)G.academies=[DEFAC()];if(!Array.isArray(G.teachers))G.teachers=[];G.academies.forEach(function(a){if(a&&(typeof a.logo!=='string'||!a.logo.length)){a.logo=LOGO;a.lw=232;a.lh=148}})}
 function loadLocal(){let raw=null;try{raw=JSON.parse(localStorage.getItem(KEY2))}catch(e){}
 if(raw&&raw.G&&Array.isArray(raw.G.teachers)){G={teachers:raw.G.teachers,academies:raw.G.academies||[],ts:raw.G.ts||0};LD=raw.T||{}}
 else{let old=null;try{old=JSON.parse(localStorage.getItem('asa_manager_v1'))}catch(e){}if(old&&Array.isArray(old.students)&&Array.isArray(old.sessions)){G={teachers:[{id:'tA',name:'Abdullah',pin:''}],academies:old.academies||[],ts:old.ts||0};LD={tA:{students:old.students,sessions:old.sessions,subjects:old.subjects||[],types:old.types||[],trash:old.trash||[],cur:old.cur||'',ts:old.ts||0}}}else{G={teachers:[],academies:[],ts:0};LD={}}}normG()}
